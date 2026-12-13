@@ -19,7 +19,7 @@ export const ImmersionMotionStage = forwardRef<
   const rootClassName = className ? `${styles.root} ${className}` : styles.root;
 
   return (
-    <div className={rootClassName} aria-hidden="true">
+    <div data-motion-stage className={rootClassName} aria-hidden="true">
       <SequenceCanvas ref={ref} {...props} className={styles.canvas} />
     </div>
   );

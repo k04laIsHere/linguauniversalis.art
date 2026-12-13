@@ -1,0 +1,59 @@
+.root {
+  position: relative;
+  height: 420vh;
+  height: 420lvh;
+  scroll-margin-top: calc(-1 * var(--header-height));
+  view-timeline-name: --passage;
+  pointer-events: none;
+}
+.rail {
+  position: sticky;
+  display: flex;
+  justify-content: flex-end;
+  align-items: end;
+  width: var(--page-width);
+  margin-inline: auto;
+  top: 0;
+  height: 100svh;
+  padding-bottom: max(4svh, 24px, env(safe-area-inset-bottom));
+}
+.play {
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 40px;
+  border: 0;
+  background: #0a0c10be;
+  color: #fff8ea;
+  padding: 4px;
+  font: 500 14px/1.25 var(--font-body);
+  transition: background .25s;
+}
+.label { padding: 0 19px 0 0; }
+.play:is(:hover,:focus-visible) { background: #0a0b0ef5; }
+.play[aria-pressed=true]:not(:hover,:focus-visible) .label { display: none; }
+.play[aria-pressed=true]:not(:hover,:focus-visible) { opacity: .7; }
+.dial { display: grid; place-items: center; color: var(--gold); }
+.dial > svg { grid-area: 1 / 1; }
+.dial svg + svg { transform: rotate(-90deg); }
+.dial svg:first-child { fill: currentColor; stroke: none; }
+.dial circle:first-child { opacity: .55; }
+.dial circle:last-child { stroke-dasharray: 100; stroke-dashoffset: 100; }
+@supports (animation-timeline: view()) {
+  .dial circle:last-child {
+    animation: cover-distance linear both;
+    animation-timeline: --passage;
+    animation-range: contain;
+  }
+}
+@keyframes cover-distance { to { stroke-dashoffset: 0; } }
+@media (max-width: 760px) {
+  .rail { justify-content: center; }
+  .play { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forest { height: 68svh; background: #070806 url('/assets/images/backgrounds/nature.webp') center / cover; }
+  .city { height: 50svh; background: url('/assets/images/backgrounds/city.webp') center 52% / cover; }
+}

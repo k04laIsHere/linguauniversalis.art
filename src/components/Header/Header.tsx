@@ -1,211 +1,160 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useI18n } from '../../i18n/useI18n';
-import { useViewMode } from '../../contexts/ViewModeContext';
+import { exhibition } from '../../i18n/exhibition';
+import { artistAnchor, artistName, artists } from '../../content/exhibition';
+import { sectionHash, useViewMode } from '../../contexts/ViewModeContext';
 import { scrollToId } from '../../utils/scroll';
+import { openPanel } from '../../utils/panels';
 import { useActiveSection } from './useActiveSection';
-import { gsap, ScrollTrigger } from '../../animation/gsap';
+import { Dialog } from '../Dialog';
+import { Icon, Seal, Seed } from '../Marks';
 import styles from './Header.module.css';
 
-type NavItem = { id: string; label: string };
+const galleryLinks = ['manifesto', 'works', 'events', 'movie', 'contact'];
+const journeyLinks = ['manifesto', 'ancient', 'team', 'events', 'gallery', 'movie', 'contact'];
+const languages = { ru: 'Русский', en: 'English', es: 'Español' } as const;
+type Popup = 'language' | 'artists' | 'menu' | null;
 
 export function Header() {
   const { lang, setLang, t } = useI18n();
-  const { mode, toggleMode } = useViewMode();
-  const [isOpen, setIsOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [isLangOpen, setIsLangOpen] = useState(false);
-  const headerRef = useRef<HTMLElement>(null);
-
-  if (mode === 'gallery') return null;
+  const { mode, setMode } = useViewMode();
+  const copy = exhibition[lang];
+  const dark = mode === 'immersive';
+  const items = dark ? journeyLinks : galleryLinks;
+  const active = useActiveSection(items);
+  const [popup, setPopup] = useState<Popup>(null);
+  const language = useRef<HTMLButtonElement>(null);
+  const artistButton = useRef<HTMLButtonElement>(null);
+  const labels: Record<string, string> = {
+    manifesto: t.header.manifesto, works: copy.artists, events: t.header.events,
+    movie: copy.film, contact: copy.contact, ancient: t.header.ancient,
+    team: copy.artists, gallery: copy.collection,
+  };
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 50);
+    if (!popup || popup === 'menu') return;
+    const trigger = popup === 'language' ? language.current : artistButton.current;
+    const outside = (e: Event) => {
+      if (!trigger?.parentElement?.contains(e.target as Node)) setPopup(null);
     };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPopup(null);
+        trigger?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [popup]);
 
-  // Darkening logic for exit flight section
-  useEffect(() => {
-    const header = headerRef.current;
-    if (!header) return;
+  const jump = (e: MouseEvent, id: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    setPopup(null);
+    scrollToId(id);
+  };
 
-    const ctx = gsap.context(() => {
-      ScrollTrigger.create({
-        trigger: '#exitFlight',
-        start: 'top 80%', // Start darkening as we approach exitFlight
-        endTrigger: '#team',
-        end: 'top 20%', // Max darkness before team section starts
-        scrub: true,
-        onUpdate: (self) => {
-          header.style.setProperty('--shard-darkness', (self.progress * 0.4).toString());
-        },
-      });
-    });
-
-    return () => ctx.revert();
-  }, []);
-
-  const items: NavItem[] = useMemo(
-    () => [
-      { id: 'manifesto', label: t.header.manifesto },
-      { id: 'ancient', label: t.header.ancient },
-      { id: 'team', label: t.header.team },
-      { id: 'events', label: t.header.events },
-      { id: 'gallery', label: t.header.gallery },
-      { id: 'movie', label: t.header.movie },
-      { id: 'contact', label: t.header.contact },
-    ],
-    [t],
+  const link = (id: string, label: string) => (
+    <a key={id} href={sectionHash(id, mode)} onClick={e => jump(e, id)}
+      aria-current={active === id ? 'location' : undefined}>{label}</a>
+  );
+  const artistLinks = () => artists.map(name => link(artistAnchor(name), artistName(name, lang)));
+  const switcher = (
+    <div className={styles.switcher}>
+      {(['gallery', 'immersive'] as const).map(value => (
+        <button
+          key={value}
+          className={styles.mode}
+          aria-pressed={mode === value}
+          onClick={() => {
+            setPopup(null);
+            if (mode === value) scrollToId(dark ? 'immersive' : 'archive');
+            else setMode(value);
+          }}
+        >
+          <Icon name={value === 'gallery' ? 'grid' : 'portal'} size={16} />
+          {value === 'gallery' ? copy.gallery : copy.immersion}
+        </button>
+      ))}
+    </div>
   );
 
-  const active = useActiveSection(items.map((i) => i.id));
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
-
-  const toggleMenu = () => setIsOpen(!isOpen);
-
-  const languages: { code: typeof lang; label: string }[] = [
-    { code: 'ru', label: 'RU' },
-    { code: 'en', label: 'EN' },
-    { code: 'es', label: 'ES' },
-  ];
-
   return (
-    <header 
-      ref={headerRef}
-      className={`${styles.header} ${isScrolled ? styles.headerScrolled : ''} ${isOpen ? styles.headerOpen : ''}`}
-    >
-      <div className={styles.headerInner}>
-        <div className={styles.brand} onClick={() => scrollToId('manifesto')}>
-          <div className={styles.brandTitle}>Lingua Universalis</div>
-          <div className={styles.brandHint}>{t.header.brandHint}</div>
-        </div>
+    <header className={`${styles.header} ${dark ? styles.dark : ''}`}>
+      <div className={styles.bar}>
+        <a className={styles.brand} href={dark ? '#immersive' : '#archive'}
+          onClick={e => jump(e, dark ? 'immersive' : 'archive')} aria-label="Lingua Universalis">
+          {dark ? <Seed /> : <Seal size={43} />}
+          <span>Lingua<br />Universalis</span>
+        </a>
 
-        <nav className={styles.desktopNav} aria-label="Desktop Site">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`${styles.desktopNavBtn} ${active === item.id ? styles.desktopNavBtnActive : ''}`}
-              onClick={() => scrollToId(item.id)}
-            >
-              {item.label}
-            </button>
+        <nav className={styles.links} aria-label={copy.menu}>
+          {items.map(id => id !== 'works' ? link(id, labels[id]) : (
+            <div className={styles.dropdown} key={id}>
+              <button ref={artistButton} className={styles.artists} aria-expanded={popup === 'artists'}
+                aria-current={active === id ? 'location' : undefined}
+                onClick={() => setPopup(popup === 'artists' ? null : 'artists')}>
+                {copy.artists}<Icon name="down" size={13} />
+              </button>
+              {popup === 'artists' && (
+                <div className={styles.popover}>
+                  {link('works', copy.allWorks)}
+                  {artistLinks()}
+                </div>
+              )}
+            </div>
           ))}
         </nav>
 
-        <div className={styles.desktopRight}>
-          {/* Returning to Archive from Immersive mode */}
-          {mode === 'immersive' && (
-            <button
-              type="button"
-              className={`${styles.viewListBtn} ${styles.desktopOnly}`}
-              onClick={toggleMode}
-              aria-label="View Archive"
-            >
-              {t.header.backToArchive}
+        <div className={styles.controls}>
+          <div className={styles.dropdown}>
+            <button className={styles.language} ref={language}
+              aria-expanded={popup === 'language'} aria-label={copy.language + ' · ' + lang.toUpperCase()}
+              onClick={() => setPopup(popup === 'language' ? null : 'language')}>
+              {lang.toUpperCase()} <Icon name="down" size={13} />
             </button>
-          )}
-
-          <div className={styles.langContainer}>
-            <button
-              type="button"
-              className={styles.langToggleSingle}
-              onClick={() => setIsLangOpen(!isLangOpen)}
-              aria-label="Toggle Language"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={styles.globeIcon}>
-                <circle cx="12" cy="12" r="10" />
-                <line x1="2" y1="12" x2="22" y2="12" />
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-              </svg>
-              <span className={styles.langCode}>{lang.toUpperCase()}</span>
-            </button>
-            
-            {isLangOpen && (
-              <div className={styles.langDropdown}>
-                {languages.map((l) => (
-                  <button
-                    key={l.code}
-                    className={`${styles.dropdownItem} ${lang === l.code ? styles.dropdownItemActive : ''}`}
-                    onClick={() => {
-                      setLang(l.code);
-                      setIsLangOpen(false);
-                    }}
-                  >
-                    {l.label === 'RU' ? 'Русский' : l.label === 'EN' ? 'English' : 'Español'}
-                  </button>
+            {popup === 'language' && (
+              <div className={`${styles.popover} ${styles.languageList}`}>
+                {(Object.keys(languages) as Array<keyof typeof languages>).map(code => (
+                  <button key={code} lang={code} aria-pressed={lang === code} onClick={() => {
+                    setLang(code);
+                    setPopup(null);
+                    language.current?.focus();
+                  }}>{languages[code]}</button>
                 ))}
               </div>
             )}
           </div>
-
-          <button
-            className={styles.menuToggle}
-            onClick={toggleMenu}
-            aria-label="Toggle Navigation"
-          >
-            <span className={styles.menuIcon} />
+          {switcher}
+          <button className={styles.menu} aria-expanded={popup === 'menu'} aria-label={copy.menu} onClick={() => setPopup('menu')}>
+            {dark ? <svg width="29" height="25" viewBox="0 0 29 25" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+              <path d="M2 9C12 0 17 14 27 5M2 19C12 10 17 24 27 15" />
+            </svg> : <Icon name="menu" size={25} />}
           </button>
         </div>
       </div>
-
-      <div className={styles.overlay} onClick={() => setIsOpen(false)}>
-        <nav className={styles.nav} aria-label="Mobile Site" onClick={(e) => e.stopPropagation()}>
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`${styles.navBtn} ${active === item.id ? styles.navBtnActive : ''}`}
-              onClick={() => {
-                scrollToId(item.id);
-                setIsOpen(false);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-          
-          <div className={styles.mobileLangRow}>
-            {languages.map((l) => (
-              <button
-                key={l.code}
-                className={`${styles.mobileLangBtn} ${lang === l.code ? styles.mobileLangBtnActive : ''}`}
-                onClick={() => {
-                  setLang(l.code);
-                }}
-              >
-                {l.label}
-              </button>
+      {popup === 'menu' && (
+        <Dialog title={copy.menu} close={() => setPopup(null)} className={styles.sheet}>
+          <nav className={styles.mobileLinks} aria-label={copy.menu}>
+            {switcher}
+            {items.map(id => (
+              <div key={id}>
+                {link(id, labels[id])}
+                {id === 'manifesto' && !dark && (
+                  <button onClick={() => { setPopup(null); openPanel('declaration'); }}>{t.declaration.title}</button>
+                )}
+                {id === 'works' && <div className={styles.submenu}>{artistLinks()}</div>}
+              </div>
             ))}
-          </div>
-
-          {/* View as List Button - Mobile Menu Only */}
-          {mode === 'immersive' && (
-            <button
-              type="button"
-              className={styles.mobileViewListBtn}
-              onClick={() => {
-                toggleMode();
-                setIsOpen(false);
-              }}
-            >
-              {t.header.backToArchive}
-            </button>
-          )}
-        </nav>
-      </div>
+          </nav>
+        </Dialog>
+      )}
     </header>
   );
 }

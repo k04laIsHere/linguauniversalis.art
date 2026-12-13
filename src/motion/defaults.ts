@@ -1,36 +1,26 @@
 import type { CanvasQualityPolicy, SequenceCachePolicy } from "./types";
 
-const MEBIBYTE = 1024 * 1024;
+const MiB = 1024 * 1024;
 
+function smallDevice() {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 850px), (pointer: coarse)').matches;
+}
+
+// Per flight, including its preview sheet. The inactive cache is trimmed to
+// the two boundaries at handover. The browser manages its own HTTP cache.
 export function defaultCachePolicy(): SequenceCachePolicy {
-  const narrow =
-    typeof window !== "undefined" &&
-    window.matchMedia("(max-width: 760px)").matches;
-
-  return narrow
-    ? {
-        maxEncodedBytes: 256 * MEBIBYTE,
-        maxDecodedBytes: 1024 * MEBIBYTE,
-        concurrency: 10,
-        decodeRadius: 12,
-        networkRadius: 64,
-      }
-    : {
-        maxEncodedBytes: 512 * MEBIBYTE,
-        maxDecodedBytes: 2048 * MEBIBYTE,
-        concurrency: 16,
-        decodeRadius: 24,
-        networkRadius: 128,
-      };
+  const network = (navigator as Navigator & {
+    connection?: { saveData?: boolean; downlink?: number; effectiveType?: string };
+  }).connection;
+  const smallPreview = Boolean(network?.saveData || (network?.downlink ?? Infinity) < 3.5 ||
+    network?.effectiveType?.includes('2g') || network?.effectiveType === '3g');
+  return smallDevice()
+    ? { maxDecodedBytes: 80 * MiB, concurrency: 4, decodeRadius: 3, smallPreview, saveData: network?.saveData }
+    : { maxDecodedBytes: 144 * MiB, concurrency: 6, decodeRadius: 8, smallPreview, saveData: network?.saveData };
 }
 
 export function defaultCanvasQuality(): CanvasQualityPolicy {
-  const narrow =
-    typeof window !== "undefined" &&
-    window.matchMedia("(max-width: 760px)").matches;
-
-  return {
-    maxDevicePixelRatio: narrow ? 1.75 : 2,
-    maxCanvasPixels: narrow ? 3_000_000 : 4_000_000,
-  };
+  return smallDevice()
+    ? { maxDevicePixelRatio: 1.75, maxCanvasPixels: 1_250_000 }
+    : { maxDevicePixelRatio: 1.5, maxCanvasPixels: 2_500_000 };
 }

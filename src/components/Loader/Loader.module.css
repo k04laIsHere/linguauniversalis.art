@@ -1,85 +1,12 @@
 .root {
-  position: fixed;
-  inset: 0;
-  background-color: #020305;
-  z-index: 10000;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  transition: opacity 0.8s ease-in-out;
-  overflow: hidden;
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  background: #0b0a08;
+  color: var(--gold);
+  font: 500 23px/1.2 var(--font-display);
 }
-
-.rootHidden {
-  pointer-events: none;
-}
-
-.content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  max-width: 400px;
-  padding: 2rem;
-  transition: opacity 0.5s ease;
-}
-
-.brand {
-  text-align: center;
-  margin-bottom: 4rem;
-}
-
-.brandTitle {
-  font-family: var(--font-title);
-  font-size: 1.5rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #fcfcf9;
-  margin-bottom: 0.5rem;
-}
-
-.brandHint {
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  color: #888;
-  text-transform: uppercase;
-}
-
-.progressContainer {
-  width: 100%;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.1);
-  position: relative;
-  margin-bottom: 1.5rem;
-}
-
-.progressBar {
-  height: 100%;
-  background: #fcfcf9;
-  transition: width 0.3s ease-out;
-}
-
-.progressText {
-  position: absolute;
-  top: 10px;
-  right: 0;
-  font-size: 0.65rem;
-  color: #888;
-  font-family: var(--font-mono);
-}
-
-.loadingPulse {
-  width: 4px;
-  height: 4px;
-  background: #d4af37;
-  border-radius: 50%;
-  margin-top: 2rem;
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(3); opacity: 0; }
-  100% { transform: scale(1); opacity: 0; }
-}
+.root svg { animation: orbit 8s linear infinite; }
+@keyframes orbit { to { transform: rotate(1turn); } }

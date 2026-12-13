@@ -1,86 +1,80 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { loadImmersion } from '../loadImmersion';
+import { prefersReducedMotion } from '../hooks/useReducedMotion';
 
 export type ViewMode = 'immersive' | 'gallery';
+const journey = new Set(['immersive', 'cave', 'ancient', 'exitFlight', 'team', 'natureUrban', 'gallery']);
 
-interface ViewModeContextValue {
-  mode: ViewMode;
-  setMode: (mode: ViewMode) => void;
-  toggleMode: () => void;
+export function readRoute(hash = window.location.hash) {
+  const [anchor, query] = hash.slice(1).split('?');
+  const params = new URLSearchParams(query);
+  const mode: ViewMode = journey.has(anchor) || params.get('mode') === 'immersive' ? 'immersive' : 'gallery';
+  return { anchor, params, mode };
 }
 
-const ViewModeContext = createContext<ViewModeContextValue | undefined>(undefined);
+function subscribe(listener: () => void) {
+  window.addEventListener('hashchange', listener);
+  window.addEventListener('exhibition-route', listener);
+  return () => {
+    window.removeEventListener('hashchange', listener);
+    window.removeEventListener('exhibition-route', listener);
+  };
+}
+
+export function useRoute() {
+  return readRoute(useSyncExternalStore(subscribe, () => window.location.hash));
+}
+
+export function writeHash(hash: string, replace = false, state: unknown = null) {
+  if (window.location.hash === hash) return;
+  if (replace) window.history.replaceState(state, '', hash);
+  else {
+    history.replaceState({ ...history.state, exhibitionY: window.scrollY }, '');
+    history.pushState(state, '', hash);
+  }
+  window.dispatchEvent(new Event('exhibition-route'));
+}
+
+export function sectionHash(id: string, mode: ViewMode) {
+  return '#' + id + (mode === 'immersive' && !journey.has(id) ? '?mode=immersive' : '');
+}
+
+/** Start on the selected print. Never swap a Suspense fallback inside a
+ * captured transition. A cold or slow import gets the plain loading view. */
+async function setMode(mode: ViewMode) {
+  const hash = window.location.hash;
+  const visit = () => writeHash(mode === 'gallery' ? '#archive' : '#immersive');
+  if (!document.startViewTransition || prefersReducedMotion() || document.hidden) return visit();
+  if (mode === 'immersive') {
+    const loaded = await Promise.race([
+      loadImmersion().then(() => true, () => false),
+      new Promise<false>(resolve => window.setTimeout(() => resolve(false), 160)),
+    ]);
+    if (window.location.hash !== hash) return;
+    if (!loaded) return visit();
+  }
+  const root = document.documentElement;
+  const print = document.querySelector('[data-cover]')?.getBoundingClientRect();
+  const center = print && print.top + print.height * .48;
+  const origin = print && center && center > 0 && center < innerHeight
+    ? `${print.left + print.width / 2}px ${center}px` : '50% 42%';
+  root.style.setProperty('--aperture', origin);
+  const transition = document.startViewTransition(() => flushSync(visit));
+  void transition.finished.then(() => root.style.removeProperty('--aperture'));
+}
+
+const ViewModeContext = createContext<ViewMode>('gallery');
 
 export function ViewModeProvider({ children }: { children: ReactNode }) {
-  const [mode, setModeState] = useState<ViewMode>(() => {
-    if (typeof window !== 'undefined') {
-      // Prioritize URL hash for deep linking
-      const [anchor] = window.location.hash.split('?');
-      if (anchor === '#immersive' || anchor === '#gallery') {
-        return 'immersive';
-      }
-      if (anchor === '#archive') {
-        return 'gallery';
-      }
-    }
-    return 'gallery';
-  });
-
+  const { mode } = useRoute();
   useEffect(() => {
-    // Force archive hash on initial load if no specific hash is set
-    if (typeof window !== 'undefined') {
-      const [anchor] = window.location.hash.split('?');
-      if (!anchor) {
-        setModeState('gallery');
-        window.history.replaceState(null, '', '#archive');
-      }
-    }
+    if (!window.location.hash) writeHash('#archive', true);
   }, []);
-
-  useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash;
-      const [anchor] = hash.split('?');
-      
-      // Strict check: if anchor is exactly #archive, it's a mode switch.
-      // #gallery is used for the immersive view's anchor and should NOT trigger gallery/archive mode.
-      if (anchor === '#archive') {
-        setModeState('gallery');
-      } else if (anchor === '#immersive' || anchor === '#gallery') {
-        setModeState('immersive');
-      }
-    };
-
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const setMode = (newMode: ViewMode) => {
-    setModeState(newMode);
-    
-    // Update URL without hash scrolling if possible, or just pushState
-    if (newMode === 'gallery') {
-      window.history.pushState(null, '', '#archive');
-    } else {
-      // Clear hash when returning to immersive
-      window.history.pushState(null, '', window.location.pathname + window.location.search);
-    }
-  };
-
-  const toggleMode = () => {
-    setMode(mode === 'immersive' ? 'gallery' : 'immersive');
-  };
-
-  return (
-    <ViewModeContext.Provider value={{ mode, setMode, toggleMode }}>
-      {children}
-    </ViewModeContext.Provider>
-  );
+  return <ViewModeContext.Provider value={mode}>{children}</ViewModeContext.Provider>;
 }
 
-export function useViewMode(): ViewModeContextValue {
-  const context = useContext(ViewModeContext);
-  if (!context) {
-    throw new Error('useViewMode must be used within ViewModeProvider');
-  }
-  return context;
+export function useViewMode() {
+  const mode = useContext(ViewModeContext);
+  return { mode, setMode, toggleMode: () => setMode(mode === 'gallery' ? 'immersive' : 'gallery') };
 }

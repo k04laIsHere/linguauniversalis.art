@@ -1,18 +1,7 @@
-"use client";
-
-import { useEffect, useRef, type RefObject } from "react";
-import {
-  continuousSceneState,
-  elementScrollProgress,
-  selectActiveSequenceScene,
-  type ContinuousSceneState,
-} from "./math";
-import type { FrameSequenceDefinition } from "./types";
-
-export interface ElementScrollProgressOptions {
-  enabled?: boolean;
-  onProgress: (progress: number) => void;
-}
+import { useEffect, useRef, type RefObject } from 'react';
+import { continuousSceneState, selectActiveSequenceScene, type ContinuousSceneState } from './math';
+import type { FrameSequenceDefinition } from './types';
+import { defaultCachePolicy } from './defaults';
 
 export interface SequenceSceneBinding {
   targetRef: RefObject<HTMLElement | null>;
@@ -25,185 +14,76 @@ export interface SequenceSceneSelection {
   state: ContinuousSceneState;
 }
 
-let cachedWidth = 0;
-let cachedLargeViewportHeight = 0;
-let lvhRuler: HTMLDivElement | null = null;
-
-function getStableViewportHeight(): number {
-  const width = window.innerWidth;
-  if (width !== cachedWidth || cachedLargeViewportHeight <= 0) {
-    cachedWidth = width;
-    if (typeof document !== "undefined" && document.body) {
-      if (!lvhRuler) {
-        lvhRuler = document.createElement("div");
-        lvhRuler.style.cssText =
-          "position:fixed;top:0;left:0;width:0;height:100vh;height:100lvh;pointer-events:none;visibility:hidden;z-index:-1;";
-        document.body.appendChild(lvhRuler);
-      }
-      const measured = lvhRuler.getBoundingClientRect().height;
-      if (measured > 0) {
-        cachedLargeViewportHeight = measured;
-        return cachedLargeViewportHeight;
-      }
-    }
-    cachedLargeViewportHeight = Math.max(
-      window.innerHeight,
-      document.documentElement?.clientHeight ?? 0,
-    );
-  }
-  return cachedLargeViewportHeight;
-}
-
-/**
- * Passive, rAF-coalesced scroll driver. It feeds the imperative canvas API so
- * scrubbing does not cause React to reconcile the page at scroll frequency.
- */
-export function useElementScrollProgress(
-  targetRef: RefObject<HTMLElement | null>,
-  { enabled = true, onProgress }: ElementScrollProgressOptions,
-): void {
-  const onProgressRef = useRef(onProgress);
-
-  useEffect(() => {
-    onProgressRef.current = onProgress;
-  }, [onProgress]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let raf: number | null = null;
-    let lastWidth = window.innerWidth;
-
-    const update = () => {
-      raf = null;
-      const element = targetRef.current;
-      if (!element) return;
-      const rect = element.getBoundingClientRect();
-      const viewportHeight = getStableViewportHeight();
-      if (rect.height <= 0 || viewportHeight <= 0) return;
-      onProgressRef.current(
-        elementScrollProgress(rect.top, rect.height, viewportHeight),
-      );
-    };
-
-    const schedule = () => {
-      if (raf == null) raf = requestAnimationFrame(update);
-    };
-
-    const onResize = () => {
-      if (window.innerWidth !== lastWidth) {
-        lastWidth = window.innerWidth;
-        schedule();
-      }
-    };
-
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", onResize, { passive: true });
-    update();
-    schedule();
-
-    return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", onResize);
-      if (raf != null) cancelAnimationFrame(raf);
-    };
-  }, [enabled, targetRef]);
-}
-
-export function useProximityPrewarm(
-  targetRef: RefObject<HTMLElement | null>,
-  onPrewarm: () => void,
-  rootMargin = "150% 0px",
-): void {
-  const onPrewarmRef = useRef(onPrewarm);
-
-  useEffect(() => {
-    onPrewarmRef.current = onPrewarm;
-  }, [onPrewarm]);
-
-  useEffect(() => {
-    const element = targetRef.current;
-    if (!element) return;
-    let wasIntersecting = false;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const isIntersecting = entries.some((entry) => entry.isIntersecting);
-        if (isIntersecting && !wasIntersecting) onPrewarmRef.current();
-        wasIntersecting = isIntersecting;
-      },
-      { rootMargin },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [rootMargin, targetRef]);
-}
-
-/**
- * Resolves an ordered set of passages. Later pinned/released scenes own the
- * stage; an approaching scene cannot steal it before its top reaches 0.
- */
+/** Only measure layout when its size changes. The scroll path reads scrollY
+ * once and commits a single update per display frame, outside React. */
 export function useSequenceSceneController(
   scenes: readonly SequenceSceneBinding[],
   onSelection: (selection: SequenceSceneSelection) => void,
-  enabled = true,
-): void {
-  const onSelectionRef = useRef(onSelection);
+  enabled: boolean,
+) {
+  const callback = useRef(onSelection);
+  callback.current = onSelection;
 
   useEffect(() => {
-    onSelectionRef.current = onSelection;
-  }, [onSelection]);
-
-  useEffect(() => {
-    if (!enabled || scenes.length === 0) return;
-    let raf: number | null = null;
-    let lastWidth = window.innerWidth;
+    if (!enabled || !scenes.length) return;
+    const elements = scenes.map(s => s.targetRef.current!);
+    const stage = document.querySelector<HTMLElement>('[data-motion-stage]');
+    if (!stage || elements.some(e => !e)) return;
+    let frame = 0;
+    let height = 0;
+    let layout: { top: number; height: number }[] = [];
 
     const update = () => {
-      raf = null;
-      const viewportHeight = getStableViewportHeight();
-      if (viewportHeight <= 0) return;
-      const states: ContinuousSceneState[] = [];
-      for (const scene of scenes) {
-        const element = scene.targetRef.current;
-        if (!element) return;
-        const rect = element.getBoundingClientRect();
-        if (rect.height <= 0) return;
-        states.push(
-          continuousSceneState(rect.top, rect.height, viewportHeight),
-        );
-      }
-
+      frame = 0;
+      const scroll = window.scrollY;
+      const states = layout.map(r => continuousSceneState(r.top - scroll, r.height, height));
       const sceneIndex = selectActiveSequenceScene(states);
-      const scene = scenes[sceneIndex];
-      const state = states[sceneIndex];
-      if (!scene || !state) return;
-      onSelectionRef.current({
-        sceneIndex,
-        sequence: scene.sequence,
-        state,
-      });
+      callback.current({ sceneIndex, sequence: scenes[sceneIndex].sequence, state: states[sceneIndex] });
     };
-
     const schedule = () => {
-      if (raf == null) raf = requestAnimationFrame(update);
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const measure = () => {
+      height = stage.clientHeight;
+      layout = elements.map(el => {
+        const rect = el.getBoundingClientRect();
+        return { top: window.scrollY + rect.top, height: rect.height };
+      });
+      schedule();
     };
 
-    const onResize = () => {
-      if (window.innerWidth !== lastWidth) {
-        lastWidth = window.innerWidth;
-        schedule();
-      }
-    };
-
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", onResize, { passive: true });
-    update();
-    schedule();
-
+    const observer = new ResizeObserver(measure);
+    // The stage uses 100lvh, so browser chrome changing height on touch
+    // devices won't alter the scroll position or the flight boundary.
+    observer.observe(stage);
+    observer.observe(elements[0].parentElement!);
+    elements.forEach(el => observer.observe(el));
+    measure();
+    window.addEventListener('scroll', schedule, { passive: true });
     return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", onResize);
-      if (raf != null) cancelAnimationFrame(raf);
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('scroll', schedule);
     };
   }, [enabled, scenes]);
+}
+
+export function useProximityPrewarm(
+  target: RefObject<HTMLElement | null>,
+  onPrewarm: (anticipatedProgress: number) => void,
+  enabled: boolean,
+) {
+  const callback = useRef(onPrewarm);
+  callback.current = onPrewarm;
+  useEffect(() => {
+    if (!enabled || !target.current) return;
+    // On a constrained connection the small sheet needs the reading time
+    // of the preceding chapter. On fast connections stay much closer.
+    const screens = defaultCachePolicy().smallPreview ? 6.5 : 2.4;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) callback.current(entry.boundingClientRect.top < 0 ? 1 : 0);
+    }, { rootMargin: Math.round(window.innerHeight * screens) + 'px 0px' });
+    observer.observe(target.current);
+    return () => observer.disconnect();
+  }, [enabled, target]);
 }
