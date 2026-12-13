@@ -3,9 +3,6 @@ export {
   IMMERSION_SEQUENCES,
   NATURE_TO_SKY,
   SKY_TO_CITY,
-  areImmersionSequencesLoaded,
-  getSharedSequenceRepositoryPool,
-  preloadImmersionSequences,
 } from "./linguaSequences";
 export {
   routeSequencePrewarm,
@@ -23,7 +20,6 @@ export {
   type SequenceCanvasProps,
 } from "./SequenceCanvas";
 export {
-  useElementScrollProgress,
   useProximityPrewarm,
   useSequenceSceneController,
 } from "./useElementScrollProgress";
@@ -49,9 +45,5 @@ export type {
   CanvasQualityPolicy,
   CropFocus,
   FrameSequenceDefinition,
-  MotionPreference,
-  ReducedMotionFrame,
   SequenceCachePolicy,
-  SequenceStatus,
-  SequenceStatusDetail,
 } from "./types";

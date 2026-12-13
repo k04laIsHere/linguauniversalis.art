@@ -1,68 +1,52 @@
 import { useState } from 'react';
 import { useViewMode } from '../contexts/ViewModeContext';
 import { useI18n } from '../i18n/useI18n';
+import { exhibition } from '../i18n/exhibition';
+import { Icon } from '../components/Marks';
 import styles from './Movie.module.css';
 
-const movieTitles = {
-  ru: 'Lingua Universalis. Искусство творения. Фильм.',
-  en: 'Lingua Universalis. The art of creation. The film.',
-  es: 'Lingua Universalis. El arte de la creación. La película.',
-} as const;
-
-const playLabels = {
-  ru: 'Смотреть фильм',
-  en: 'Watch the film',
-  es: 'Ver la película',
-} as const;
+const playLabels = { ru: 'Смотреть фильм', en: 'Watch the film', es: 'Ver la película' };
+const videoId = 'bugdiiVDZCc';
 
 export function Movie() {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const { mode } = useViewMode();
-  const [isPlaying, setIsPlaying] = useState(false);
-
-  const isRu = lang === 'ru';
-  const ccLang = isRu ? 'ru' : 'en';
-  const videoSrc = `https://www.youtube-nocookie.com/embed/bugdiiVDZCc?autoplay=1&cc_load_policy=1&cc_lang_pref=${ccLang}&hl=${ccLang}`;
-
+  // Keep the player and its position intact if the exhibition language changes.
+  const [playerLanguage, setPlayerLanguage] = useState<typeof lang | null>(null);
+  const title = 'Lingua Universalis. ' + t.cave.subtitle;
   return (
-    <section
-      id="movie"
-      className={`${styles.movieSection} ${mode === 'gallery' ? styles.galleryMode : ''}`}
-    >
-      <h2 className={styles.movieTitle}>{movieTitles[lang]}</h2>
-      <div className={styles.videoWrapper}>
-        {isPlaying ? (
-          <iframe
-            src={videoSrc}
-            className={styles.videoFrame}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            referrerPolicy="strict-origin-when-cross-origin"
-            allowFullScreen
-            title={movieTitles[lang]}
-          />
-        ) : (
-          <button
-            type="button"
-            className={styles.posterButton}
-            onClick={() => setIsPlaying(true)}
-            aria-label={`${playLabels[lang]}: ${movieTitles[lang]}`}
-          >
-            <img
-              src="/assets/images/backgrounds/movie-poster.jpg"
-              alt={movieTitles[lang]}
-              className={styles.posterImage}
-              loading="lazy"
-              decoding="async"
+    <section id="movie" className={styles.root + (mode === 'immersive' ? ' ' + styles.cinema : '')}
+      aria-labelledby="movie-title">
+      <div className={styles.inner}>
+        <div className={styles.heading}>
+          <h2 id="movie-title">{exhibition[lang].film}</h2>
+          <p>{title}</p>
+        </div>
+        <div className={styles.screen}>
+          {playerLanguage ? (
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&cc_load_policy=1&cc_lang_pref=${playerLanguage === 'ru' ? 'ru' : 'en'}&hl=${playerLanguage}`}
+              allow="autoplay; encrypted-media; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+              title={title}
             />
-            <span className={styles.playOverlay} aria-hidden="true">
-              <span className={styles.playIcon}>
-                <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </span>
-            </span>
-          </button>
-        )}
+          ) : (
+            <button type="button" className={styles.poster} onClick={() => setPlayerLanguage(lang)}
+              aria-label={playLabels[lang] + ' · ' + title}>
+              <img src="/assets/images/backgrounds/movie-poster.jpg" alt="" loading="lazy" decoding="async" />
+              <span><Icon name="play" size={30} /></span>
+            </button>
+          )}
+        </div>
+        <div className={styles.actions}>
+          <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer">
+            {playLabels[lang]} · YouTube <Icon name="diagonal" size={16} />
+          </a>
+          {playerLanguage && <button onClick={() => setPlayerLanguage(null)}>
+            {t.gallery.lightboxClose} <Icon name="close" size={16} />
+          </button>}
+        </div>
       </div>
     </section>
   );

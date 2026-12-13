@@ -1,233 +1,59 @@
-import { useEffect, useRef } from 'react';
-import { gsap, initGsap } from '../animation/gsap';
-import { teamMembers } from '../content/teamData';
+import { useLayoutEffect, useRef } from 'react';
+import { gsap } from '../animation/gsap';
+import { teamMembers, type TeamMember } from '../content/teamData';
+import { artistInfo } from '../content/exhibition';
 import { useI18n } from '../i18n/useI18n';
-import { scrollToId } from '../utils/scroll';
+import { exhibition } from '../i18n/exhibition';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { useTilt } from '../hooks/useTilt';
+import { openArtist } from '../utils/panels';
+import { Chapter } from '../components/Chapter';
+import { Icon } from '../components/Marks';
+import { Picture } from '../components/Picture';
 import styles from './Team.module.css';
 
+function Portrait({ member }: { member: TeamMember }) {
+  const { lang } = useI18n();
+  const { name, country } = artistInfo(member, lang);
+  const tilt = useTilt(10);
+  return (
+    <button className={styles.portrait} {...tilt} onClick={e => openArtist(member.id, e.currentTarget)}
+      aria-label={exhibition[lang].about + ' · ' + name + ' ' + country}>
+      <span className={styles.print}>
+        <Picture src={member.photoSrc} alt="" sizes="(max-width: 760px) 42vw, (max-width: 1640px) 20vw, 350px" />
+      </span>
+      <span className={styles.name}>{name} <Icon name="plus" size={17} /></span>
+      <span className={styles.country}>{country}</span>
+    </button>
+  );
+}
+
 export function Team() {
-  const { t, lang } = useI18n();
-  const rootRef = useRef<HTMLElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { lang } = useI18n();
+  const copy = exhibition[lang];
+  const root = useRef<HTMLElement>(null);
+  const reduced = useReducedMotion();
 
-  useEffect(() => {
-    const root = rootRef.current;
-    const container = containerRef.current;
-    if (!root || !container) return;
-
-    initGsap();
-
-    const cards = Array.from(container.querySelectorAll<HTMLElement>(`.${styles.card}`));
-    
+  useLayoutEffect(() => {
+    if (reduced) return;
     const ctx = gsap.context(() => {
-      // 1. Header Animations
-      const header = root.querySelector(`.${styles.header}`);
-      if (header) {
-        gsap.from(header.querySelectorAll(`.${styles.title}, .${styles.subtitle}, .${styles.chip}`), {
-          scrollTrigger: {
-            trigger: header,
-            start: 'top 65%', // Starts a bit earlier (closer to bottom)
-            toggleActions: 'play reverse play reverse' // Plays backwards when scrolling up
-          },
-          scale: 0.6, // Starts from 60% scale
-          opacity: 0,
-          duration: 1,
-          stagger: 0.1,
-          ease: 'power3.out'
-        });
-      }
-
-      // 2. Card Entrance Animations
-      cards.forEach((card, index) => {
-        const photoWrapper = card.querySelector(`.${styles.photoWrapper}`);
-        const textFront = card.querySelector(`.${styles.textFront}`);
-        
-        // Ensure cards later in the grid have a higher z-index to stack naturally
-        gsap.set(card, { zIndex: index + 1 });
-
-        // Initial state for the fly-in
-        gsap.set(card, { opacity: 1, scale: 1, z: 0, y: 0 }); 
-        
-        // Use a wrapper if not already existing (React might re-run effect)
-        let inner = card.querySelector(`.${styles.innerWrapper}`) as HTMLElement;
-        if (!inner) {
-          inner = document.createElement('div');
-          inner.className = styles.innerWrapper;
-          const children = Array.from(card.children);
-          children.forEach(child => inner.appendChild(child));
-          card.appendChild(inner);
-        }
-
-        gsap.set(inner, { 
-          opacity: 0, 
-          scale: 0.1, 
-          z: -1000, 
-          transformOrigin: 'center bottom' 
-        });
-
-        gsap.set(textFront, { opacity: 0, z: 150, y: 0 }); 
-        
-        // Initial state for photo
-        const photo = card.querySelector(`.${styles.photo}`);
-        if (photo) gsap.set(photo, { scale: 1, z: 1 });
-
-        // Triggered Entrance (Not Scrubbed)
-        const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: card,
-            start: 'top 95%', // Wait until card is actually visible in the viewport
-            toggleActions: 'play reverse play reverse' 
-          }
-        });
-
-        tl
-          .to(inner, { 
-            opacity: 1, 
-            scale: 1, 
-            z: 0,
-            duration: 1.2,
-            ease: 'power4.out',
-            force3D: true,
-          }, 0)
-          .to(textFront, { 
-            opacity: 1, 
-            z: 150, 
-            duration: 0.8,
-            ease: 'power2.out',
-            force3D: true
-          }, 0.2);
-
-        // Mouse hover interaction
-        let cardRect: DOMRect | null = null;
-
-        card.addEventListener('mouseenter', () => {
-          cardRect = card.getBoundingClientRect();
-        });
-
-        card.addEventListener('mousemove', (e) => {
-          if (!cardRect) cardRect = card.getBoundingClientRect();
-          
-          const x = e.clientX - cardRect.left;
-          const y = e.clientY - cardRect.top;
-          const xc = cardRect.width / 2;
-          const yc = cardRect.height / 2;
-          const dx = x - xc;
-          const dy = y - yc;
-
-          const tiltX = Math.max(-10, Math.min(10, -dy / 20));
-          const tiltY = Math.max(-10, Math.min(10, dx / 20));
-
-          gsap.to(inner, {
-            scale: 1.02,
-            duration: 0.4,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-
-          gsap.to(photoWrapper, {
-            rotationY: tiltY,
-            rotationX: tiltX,
-            x: dx / 40,
-            y: dy / 40,
-            duration: 0.4,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-
-          gsap.to(textFront, {
-            x: dx / 30,
-            y: dy / 50,
-            z: 300,
-            duration: 0.4,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-
-          gsap.to(photo, {
-            scale: 1.05,
-            duration: 0.4,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-        });
-
-        card.addEventListener('mouseleave', () => {
-          cardRect = null;
-          gsap.to(inner, {
-            scale: 1,
-            duration: 0.6,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-
-          gsap.to(photoWrapper, {
-            rotationY: 0,
-            rotationX: 0,
-            x: 0,
-            y: 0,
-            duration: 0.6,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-
-          gsap.to(textFront, {
-            x: 0,
-            y: 0,
-            z: 150, 
-            duration: 0.6,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
-
-          gsap.to(photo, {
-            scale: 1,
-            duration: 0.6,
-            ease: 'power2.out',
-            overwrite: 'auto'
-          });
+      gsap.utils.toArray<HTMLElement>('.' + styles.portrait).forEach((portrait, i) => {
+        // Measure the fixed grid position, then let the portraits rise out of the clouds.
+        gsap.fromTo(portrait, { yPercent: i % 2 ? 14 : 8, opacity: .32 }, {
+          yPercent: 0, opacity: 1, ease: 'power2.out',
+          scrollTrigger: { trigger: portrait, start: 'top 100%', end: 'top 55%', scrub: true },
         });
       });
     }, root);
-
-    return () => {
-      ctx.revert();
-    };
-  }, []);
+    return () => ctx.revert();
+  }, [reduced]);
 
   return (
-    <section id="team" ref={rootRef} className={styles.root} aria-label="Team">
-      <div className={styles.container}>
-        <header className={styles.header}>
-          <div className={styles.headerContent}>
-            <h2 className={styles.title}>{t.team.title}</h2>
-            <p className={styles.subtitle}>{t.team.subtitle}</p>
-          </div>
-        </header>
-
-        <div ref={containerRef} className={styles.grid}>
-          {teamMembers.map((m) => (
-            <div key={m.id} className={styles.card}>
-              <div className={styles.photoWrapper}>
-                <img
-                  className={styles.photo}
-                  src={m.photoSrc}
-                  alt={lang === 'ru' ? m.nameRu : lang === 'es' ? m.nameEs : m.name}
-                  loading="lazy"
-                />
-              </div>
-
-              <div className={styles.textFront}>
-                <div className={styles.textContent}>
-                  <h3 className={styles.name}>{lang === 'ru' ? m.nameRu : lang === 'es' ? m.nameEs : m.name}</h3>
-                  <div className={styles.divider} />
-                  <p className={styles.blurb}>
-                    {lang === 'ru' ? m.blurbRu : lang === 'es' ? m.blurbEs : m.blurbEn}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+    <section id="team" tabIndex={-1} className={styles.root} aria-labelledby="artists-heading" ref={root}>
+      <Chapter number="II" title={copy.artists} />
+      <h2 id="artists-heading">{copy.sky}</h2>
+      <div className={styles.grid}>
+        {teamMembers.map(member => <Portrait key={member.id} member={member} />)}
       </div>
     </section>
   );

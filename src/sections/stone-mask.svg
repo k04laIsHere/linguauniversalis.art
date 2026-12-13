@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" preserveAspectRatio="none">
+  <filter id="edge" x="-25%" y="-35%" width="150%" height="170%">
+    <feGaussianBlur stdDeviation="19"/>
+  </filter>
+  <path fill="white" filter="url(#edge)" d="M36 164Q24 66 84 53T230 44Q350 28 432 44T549 86Q575 190 552 277T447 354Q279 376 200 353T65 320Q31 262 36 164Z"/>
+</svg>

@@ -153,14 +153,12 @@ export function computeBackingStore(
 
   const safeRequestedDpr = Math.max(1, requestedDpr || 1);
   const dprByPixelBudget = Math.sqrt(maxPixels / (cssWidth * cssHeight));
-  const effectiveDpr = Math.max(
-    1,
-    Math.min(safeRequestedDpr, Math.max(1, maxDpr), dprByPixelBudget),
-  );
+  // A 4K CSS viewport may need a backing scale below one.
+  const effectiveDpr = Math.min(safeRequestedDpr, Math.max(1, maxDpr), dprByPixelBudget);
 
   return {
-    width: Math.max(1, Math.round(cssWidth * effectiveDpr)),
-    height: Math.max(1, Math.round(cssHeight * effectiveDpr)),
+    width: Math.max(1, Math.floor(cssWidth * effectiveDpr)),
+    height: Math.max(1, Math.floor(cssHeight * effectiveDpr)),
     effectiveDpr,
   };
 }

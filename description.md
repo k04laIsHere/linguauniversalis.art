@@ -1,290 +1,63 @@
-# Lingua Universalis — Current Implementation Description
+# Lingua Universalis · implementation notes
 
-This document describes the **current version** of the Lingua Universalis website in this repo: architecture, data flow, how each section behaves (including animations), and known bugs.
+Updated 13 December 2026. See the [exhibition roadmap](ROADMAP.md) for the creative direction, audit and field work.
 
-> Scope note: This describes the site as implemented in `src/` at the time this file was written.
+## Run locally
 
----
+Run `npm ci` on a fresh checkout, then `npm run dev`. The development server uses port 5174. `npm run build` type-checks the source and builds the static site into `dist/`. Serve it with `npm run preview`. Paths assume the website is at the domain root. No external services are required to browse the collection. The film player connects to YouTube only on request.
 
-## Architecture overview
+## Routes and interaction
 
-### Tech stack
-- **Vite + React + TypeScript** single-page app
-- **GSAP + ScrollTrigger** for pinned scroll scenes and scrubbed timelines
-- **CSS Modules** for component styling, plus `src/styles/global.css` for global variables/utility classes
-- **Static assets** served from `public/assets/*`
+React, TypeScript and Vite provide one app with two modes. The shared language provider starts in Russian and supports English and Spanish. Language selection stays in memory. `ViewModeContext.tsx` reads the URL, and `src/utils/scroll.ts` handles section jumps and history restoration.
 
-### Runtime structure
-- Entry: `src/main.tsx` mounts React into `#root`
-- Top-level composition: `src/App.tsx`
-  - `I18nProvider` wraps the whole app
-  - `Header` is fixed and always visible
-  - Background “backdrops” are fixed positioned layers behind the content:
-    - `NatureBackdrop` (valley)
-    - `UrbanBackdrop` (skyscraper)
-  - `<main>` renders the sequence of sections (Cave → ExitFlight → Team → Events → Nature→Urban → Gallery → Contact)
+| Entry | Visitor experience |
+| --- | --- |
+| `#archive` or no fragment | Gallery, with a manually browsable selection of seven works and the manifesto. |
+| `#works`, `#artist-joslen-orsini` | Artist filter and seven walls. Desktop has one large print per wall, four thumbnails, chevrons, swipe and keyboard controls. At 760 CSS px or less, every work is visible in a two-column catalogue. Vertical scroll remains native. |
+| `#immersive`, `#cave`, `#ancient` | A beam reveals the stone. Tap a mark to draw its contemporary counterpart out from behind the rock. Tap the mark again to reverse the motion. The four pairings imply no historical influence. |
+| `#exitFlight`, `#team`, `#natureUrban`, `#gallery` | Forest to sky, artists, events, sky to city, seven rooms with depth. An explicit play button follows the same path as scrolling. A gesture, keypress or navigation can interrupt playback. |
+| `#manifesto`, `#events`, `#movie`, `#contact` | Shared chapter names. Append `?mode=immersive` for the journey. The same convention applies to named artist anchors. |
+| `#archive?work=andreyvaganov-theunityoftheuniverse` | Direct link to a work. The viewer can also open an artist biography or project declaration. |
 
-### Content / i18n
-- Language state is stored in `localStorage` (default RU) and exposed via context:
-  - `src/i18n/I18nProvider.tsx`
-  - `src/i18n/useI18n.ts`
-- Dictionaries:
-  - `src/content/ru.ts`
-  - `src/content/en.ts`
-- Team and events data:
-  - `src/content/teamData.ts`
-  - `src/content/eventsData.ts`
-- Gallery manifest data:
-  - `src/content/galleryManifest.ts`
+The URL tracks explicit navigation. The header highlights the current section on ordinary scroll. The viewer keeps the artist, artwork and declaration screens inside one native dialog. Moving between an artist and a work adds a history entry. Paging through works replaces just that entry. Close, Escape and browser Back restore the preceding screen, its reading position and focus. Covered screens remain mounted and inert. Zoom uses pointer capture, a clipped viewport and a clamped two-axis translation. Arrow keys pan while zoomed and select adjacent works otherwise. Pinch-to-zoom remains a browser gesture outside the zoomed artwork.
 
-### Navigation / section IDs
-`Header` renders buttons that smooth-scroll to element IDs using `scrollIntoView`:
-- Implemented in `src/components/Header/Header.tsx`
-- Smooth scroll helper: `src/utils/scroll.ts`
-- IDs used as anchors:
-  - `#cave`
-  - `#manifesto`
-  - `#ancient` (artifact field inside Cave; do not duplicate this ID elsewhere)
-  - `#exitFlight`
-  - `#team`
-  - `#events`
-  - `#natureUrban`
-  - `#gallery`
-  - `#contact`
+## Content and media
 
-### Background layering model (important)
-Backdrops are **fixed** (`position: fixed; inset: 0; z-index: -1`) and content sections are drawn on top.
+- `src/content/galleryManifest.ts`, `teamData.ts` and `eventsData.ts` hold the catalogue, artists and events. `src/content/exhibition.ts` joins artists by name, preserves existing anchors, localizes labels and curates the cover selection. Keep identifiers stable when changing titles. The four pairings live in `src/sections/Cave.tsx`.
+- `src/content/{ru,en,es}.ts` and `src/i18n/exhibition.ts` supply narrative and control text. Inter, Cinzel and variable Cormorant Garamond are served locally.
+- `Picture.tsx` reserves image geometry and attaches responsive sources near the viewport. The cover loads immediately. The viewer loads the original over a smaller copy. The editions under `public/assets/editions/` and index `src/content/editions.json` travel with the site.
+- Run `npm run media` after changing source assets. This optional authoring step needs Node 24, FFmpeg with libwebp and FFprobe. It writes exhibition copies, stone texture, preview sheets and motion strips. The normal site build needs none of the codec tools. Changes to frame counts, grid dimensions and sampling intervals must stay synchronized with `src/motion/linguaSequences.ts` and `FrameRepository.ts`.
+- Windows cannot distinguish both tracked spellings of `ArchiveEntrance3.webp`. Avoid staging this file incidentally. The new cover does not depend on it.
 
-- **NatureBackdrop** (valley): `src/components/Backdrops/NatureBackdrop.tsx`
-  - Shows the `valley-distance.jpg` background.
-  - Controlled by `src/components/Backdrops/BackdropController.tsx` (ScrollTrigger).
-  - Intended to remain visible through ExitFlight → Team → Events, then fade out at Nature→Urban.
+## Motion and fallbacks
 
-- **UrbanBackdrop** (skyscraper): `src/components/Backdrops/UrbanBackdrop.tsx` + `.module.css`
-  - Shows `skyscraper-rooftop.jpg`.
-  - It is a fixed element with id `urbanBackdrop` and is animated by `src/components/Backdrops/BackdropController.tsx`.
-  - Gallery and Contact are set to **transparent** backgrounds to “scroll on top” of it.
+- `openArtwork` in `src/utils/panels.ts` captures the originating image before the dialog changes the layout. The viewer matches the visible object-fit rectangle and uses one Web Animations transform for the thumbnail and its full-resolution replacement. The exhibition fades back, keeping the city or stone visible through the transparent viewer. Closing reverses the motion, including halfway through. After a change of work the viewer returns to the matching visible thumbnail when available. A scrolled article, a direct link or a missing source uses a short fade on exit.
+- `TurningPrint.tsx` holds the current image and caption while its replacement decodes. The cover, desktop walls, event photographs and artwork viewer use the same two-image transition. On touch devices with scroll timeline support, portraits and floating works respond subtly to their position in the viewport. Reduced motion disables this treatment.
+- The Gallery manifesto and the end of the last cave dialogue lead to the full project declaration. Only external website links use blue. `ArtistPicker.tsx` provides portrait selection with keyboard navigation on desktop and a bottom sheet on narrow screens.
+- `Cave.tsx` uses an expanding grid row and reversible transforms for each pair. Desktop works travel sideways and phone works travel down. The verse stays in reading order and the rest of the page moves with it. Opening an individual print preserves the expanded pairing. The city exposure is applied directly to the canvas during descent. The entire city remains at that exposure while browsing. Event previews fill their frames with a centred crop. The photograph viewer keeps the entire original visible.
 
----
+`loadImmersion.ts` defers the journey, including GSAP, until needed. A supported browser can open the journey through a circular view transition. A slow import can show the small loading view. The remaining sequence assets never block access to the cave.
 
-## Global styling utilities
+- `useViewportFlashlight` interpolates a translated gradient. Secure touch devices can opt into orientation, with gravity readings as a fallback. Permission is requested from the button when required. The first reading calibrates the beam. Turning the screen recalibrates it. Hidden and offscreen scenes suspend sensing. Denial or absent readings leave touch available. No readings are transmitted. Mouse and pen pointers can tilt portraits and event photographs and move the virtual room. Touch retains native scroll.
+- `SequenceCanvas` drives both flights with one fixed canvas. ResizeObserver measures scene bounds. Scrolling schedules one update per animation frame. The final nature frame supplies the sky at the beginning of the next flight. A failed endpoint can fall back to its own poster.
+- `FrameRepository` first prepares a small 192 or 288 px preview for arbitrary jumps. The current and adjacent strips each contain up to six samples, one every third source frame. Samples are 672 px square in the forest and 768 px square in the city. Intermediate positions blend adjacent samples. Fast links also prepare individual frames. On constrained links, pausing for 140 ms requests the exact frame. Data Saver skips the larger strips.
+- Each repository budgets 80 MiB on narrow or coarse-pointer devices and 144 MiB otherwise. These estimates include retained decoded images. Browser caches, in-flight decodes and GPU allocations are additional. Handover trims the previous repository to boundary frames. Leaving Immersion disposes the player.
+- `VirtualGallery.tsx` observes each artist’s room. Visible rooms alone track scroll and fine-pointer movement. Four original works move at different depths around the portrait. Short screens can read event records without the sticky slideshow. Reduced motion removes the flight canvas, sensing, parallax and automatic flight controls.
+- The film uses a local poster until play. The contact link opens an email client. Neither mode submits data to a backend.
 
-### Typography and color
-- Global CSS variables and fonts: `src/styles/global.css`
-  - `--accent` controls the gold accent color.
-  - `--font-title` is used for headings (Cinzel), `--font-body` for body (Inter).
+## Verification
 
-### Rectangular feather mask (images)
-- Global utility class: `.featherRect` in `src/styles/global.css`
-  - Applied to **Ancient artifacts**, **Team photos**, and **Events images**.
-  - Not applied to Gallery thumbnails (Gallery requested no edge blur).
+### Android previews
 
----
+An ordinary HTTP address on the LAN can preview touch and pen input. Chrome restricts motion sensors to a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts). Use a trusted HTTPS origin or [Chrome USB port forwarding](https://developer.chrome.com/docs/devtools/remote-debugging/local-server) for tilt.
 
-## Section-by-section behavior
+1. Start the local Vite server. Connect an Android device with USB debugging enabled to the development computer and approve that computer on the device.
+2. In desktop Chrome open `chrome://inspect/#devices`. Choose **Port forwarding**, enable it, map device port `5174` to `localhost:5174` and finish the setup.
+3. On Android open `http://localhost:5174/#cave`. Tap the tilt control while holding the device at a comfortable angle. Check both axes, rotation and switching back to touch. With reduced motion enabled the cave stays still.
+4. On a pen-capable tablet, hover across a sky portrait, a photograph and the city works. Check that lifting the pen resets the motion. After testing, disable forwarding and USB debugging if no longer needed.
 
-## 1) Header (persistent)
-Files:
-- `src/components/Header/Header.tsx`
-- `src/components/Header/Header.module.css`
-- `src/components/Header/useActiveSection.ts`
+### Automated checks
 
-How it works:
-- Fixed at the top with a semi-transparent gradient background.
-- Renders nav buttons for each section id.
-- Language toggle (RU/EN) updates i18n context and persists to `localStorage`.
-- Active section highlighting is driven by `useActiveSection` (IntersectionObserver-style logic).
+After `npm ci`, install the needed test engines with `npx playwright install chromium webkit firefox`. Run `npm test` to build and check Chromium. Run `npx playwright test` after a build to include all three engines. If needed, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` selects a local Chromium executable. The suite starts a private preview on port 4197 and writes failure evidence under `test-results/playwright/`. It covers navigation, all prints, localization, comparisons, motion, touch dragging, mocked orientation and an automated accessibility scan on entry.
 
----
-
-## 2) Cave (title + manifesto + flashlight + pinned artifact gallery)
-Files:
-- `src/sections/Cave.tsx`
-- `src/sections/Cave.module.css`
-
-Visual layers:
-- `.bg`: cave wall texture (`cave-wall-texture.jpg`)
-- `.vignette`: dark vignette overlay
-- `.shadowMask`: the “flashlight darkness” overlay using a radial-gradient **mask**
-
-Flashlight behavior:
-- JS listens to pointer movement and writes CSS variables on the root section:
-  - `--lu_x`, `--lu_y` (in %)
-  - `--lu_r` (radius in px)
-- The flashlight effect is implemented by `.shadowMask`:
-  - It’s a mostly-black overlay whose mask becomes transparent inside a circular region (light cone).
-
-Manifesto:
-- Title + subtitle + manifesto list are static content from i18n dictionaries.
-- `#manifesto` anchor exists inside the cave content.
-
-Cave “gallery” / artifacts (current implementation):
-- Implemented as a **scattered field** of 4 large images inside the Cave section:
-  - container: `#ancient` (the anchor used by the header)
-  - individual items: `div[data-artifact="1"]`
-- Each artifact contains:
-  - image `assets/art/art-N.jpg` (with `.featherRect`)
-  - centered title/subtitle text (currently placeholders like “PALEOLITHIC ECHO”)
-
-Pinned scroll “lock”:
-- `ScrollTrigger` pins the `#ancient` field for `+=220%` scroll distance.
-- While pinned, a GSAP timeline animates the artifacts:
-  - initial opacity/y
-  - per-artifact fade-in
-  - slight drift
-- While pinned, a CSS class `cavePinned` is toggled on the Cave root.
-  - In CSS, when `.cavePinned` is present, `.bg/.vignette/.shadowMask` become `position: fixed`
-  - This is meant to avoid the feeling of “only the scrollbar moves”.
-
-Responsive behavior:
-- On mobile (`max-width: 860px`), artifacts become a stacked centered list (no absolute positioning).
-
----
-
-## 3) ExitFlight (cave exit pin + Z-like flight + edge-only flashlight)
-Files:
-- `src/sections/ExitFlight.tsx`
-- `src/sections/ExitFlight.module.css`
-
-Purpose:
-- A pinned scrubbed scene where cave edges scale up (camera push) and exit landscape flies forward and fades.
-
-Layers:
-- `.baseDark` (black base): provides “black at start” before the exit landscape fades in.
-- `.exitFill` (`cave-exit-landscape.png`):
-  - Starts at opacity 0.
-  - Fades in during the timeline (currently at ~12% progress).
-  - Scales and then flies forward + fades out.
-- `.caveEdges` (`cave-arch-mask.png`):
-  - Scales up as the “camera” moves into the cave opening.
-  - Fades out later in the timeline.
-- `.edgesLightMask`:
-  - A darkness overlay with a radial “light hole” mask, tracking pointer.
-  - It sits above the exitFill, so the flashlight affects **only the cave edges layer**.
-  - It fades out near the end of the timeline, so outside the cave it becomes fully gone.
-
-Pointer tracking:
-- Similar to Cave: JS sets `--lu_x/--lu_y/--lu_r` on the section root.
-- CSS uses those variables for `.edgesLightMask`.
-
-Background behind:
-- The valley itself is provided by **NatureBackdrop** (fixed).
-- ExitFlight also has `.baseDark` to force black at the very start.
-
----
-
-## 4) Team (pinned fly-through + always-visible list)
-Files:
-- `src/sections/Team.tsx`
-- `src/sections/Team.module.css`
-
-Layout:
-- Pinned section with:
-  - left list of creators (always visible; scrollable if too tall)
-  - fly-through images in the center (one at a time in practice)
-
-Animation:
-- GSAP timeline with ScrollTrigger scrubbing:
-  - Each team image (`[data-team-card="1"]`) is positioned in 3D space and animated:
-    - appear → approach (z to 0, scale to 1) → pass (z large, scale large, opacity 0)
-- Active list item highlight:
-  - Determined via `onUpdate` of ScrollTrigger.
-  - Applies/removes `styles.listItemActive` on list items (`[data-team-li="1"]`) directly.
-
-Important dependency:
-- Background behind team is expected to be **NatureBackdrop** (valley), not section-local images.
-
----
-
-## 5) Events (pinned fly-through + static info panel)
-Files:
-- `src/sections/Events.tsx`
-- `src/sections/Events.module.css`
-
-Layout:
-- Top-left (desktop) info panel shows:
-  - section title
-  - active event title + description (changes as the timeline progresses)
-- Only event images fly-through (no event text on cards)
-
-Animation:
-- Similar fly-through timeline as Team for `[data-event="1"]` elements.
-- Active event index is derived from ScrollTrigger progress.
-
-Background:
-- Same expectation as Team: **NatureBackdrop** supplies valley behind the scene.
-
----
-
-## 6) Nature → Urban (pinned beat that fades in UrbanBackdrop)
-Files:
-- `src/sections/NatureUrbanPlaceholder.tsx`
-- `src/sections/NatureUrbanPlaceholder.module.css`
-
-Current behavior:
-- A pinned “beat” section with UI copy.
-- It does **not** render its own skyscraper image; instead it manipulates the fixed `#urbanBackdrop`:
-  - During the pinned scroll, it fades `#urbanBackdrop` to opacity 1.
-  - Scrubbed so it reverses when scrolling back.
-
-This avoids the “double skyscraper background” problem.
-
----
-
-## 7) Gallery (manager-first browsing)
-Files:
-- `src/sections/Gallery.tsx`
-- `src/sections/Gallery.module.css`
-- `src/components/GalleryLightbox/GalleryLightbox.tsx`
-
-Core features:
-- Search (normalized text)
-- Filter by artist
-- Sort
-- Count display
-- Click card opens lightbox
-
-Deep-linking:
-- Hash format: `#gallery?work=<id>`
-- The gallery listens to `hashchange` and opens the matching work.
-
-Background:
-- Gallery section background is `transparent` so the fixed **UrbanBackdrop** shows through.
-
-Images:
-- Gallery thumbnails are **not** masked (per request).
-
----
-
-## 8) Contact (“Signal” interaction)
-Files:
-- `src/sections/Contact.tsx`
-- `src/sections/Contact.module.css`
-- `src/content/contactData.ts`
-
-Behavior:
-- Press-and-hold to “charge” a signal:
-  - progress drives CSS variable `--p`
-  - after reaching 1, reveals contact channels
-- Channels:
-  - Email: mailto + copy
-  - Telegram: open link + copy
-- Copy uses `navigator.clipboard` with a prompt fallback.
-
-Background:
-- Contact section background is `transparent` so it also scrolls over **UrbanBackdrop**.
-
----
-
-
----
-
-## How to run
-- Dev:
-  - `npm run dev`
-  - Local: `http://127.0.0.1:5173/`
-- Production build:
-  - `npm run build`
-  - Output: `dist/`
-
-
+Run `npm run profile` after building. Add `-- --slow` for the 1.6 Mbps case. The script measures fresh Chromium contexts on local Vite preview, then simulates a phone at 5 Mbps with 70 ms latency. Each flight has a 1.7 second approach and 4.8 seconds of scroll. Draw counts classify opaque source calls, counting one layer of each interpolated pair. They do not measure displayed frames or GPU memory. Compare several runs on the same device before changing budgets.
