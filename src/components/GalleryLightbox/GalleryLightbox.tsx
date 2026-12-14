@@ -176,7 +176,7 @@ function Artwork({ work, album, source, active }: Selection & {
               drag.current = null;
             }}
             aria-label={zoom ? copy.zoomOut : copy.zoomIn}>
-            <TurningPrint src={work.src} full alt={workInfo(work, lang).title} direction={direction.current}
+            <TurningPrint src={work.src} full frozen={!active} alt={workInfo(work, lang).title} direction={direction.current}
               onPresented={() => show(work)}
               preview={source?.id === work.id ? source.src : undefined} />
           </button>
@@ -285,55 +285,52 @@ function ScreenLayer({ screen, level, phase, finish }: Layer & {
       `[data-plate="${shown}"] img, [data-work="${shown}"] img`);
     const rect = destination?.getBoundingClientRect();
     const effects: Animation[] = [];
-    const fade = (element: HTMLElement, duration: number) => {
-      const animation = element.animate([{opacity: getComputedStyle(element).opacity}, {opacity: 0}],
-        { duration, easing: 'ease-out', fill: 'forwards' });
-      effects.push(animation);
-      return animation;
-    };
+    // Never rewind a finished animation or let a pending decode retarget it.
+    // Read the *painted* pose once, even halfway through the opening.
+    const pose = target && getComputedStyle(target).transform;
+    const opacity = target && getComputedStyle(target).opacity;
+    const progress = Number(plane?.effect?.getComputedTiming().progress ?? 1);
+    plane?.cancel();
+    origin?.style.removeProperty('opacity');
+    const to = target?.getBoundingClientRect();
+    const turning = target?.querySelector('[data-print=in], [data-print=out]');
     let exit: Animation;
-    if (plane && target?.offsetWidth && destination?.naturalWidth && rect?.width && rect.bottom > 0 &&
-        rect.top < innerHeight && el.scrollTop < 2 && (origin === destination || plane.playState === 'finished')) {
-      if (destination !== origin) {
-        origin?.style.removeProperty('opacity');
-        destination.style.opacity = '0';
-      }
-      // Reverse an interrupted approach in place. Re-measure only after the
-      // print has settled, in case parallax or orientation changed its origin.
-      if (plane.playState === 'finished' && plane.effect instanceof KeyframeEffect) {
-        plane.effect.setKeyframes([
-          {transform: fitPrint(rect, target.getBoundingClientRect(), destination, isReader)},
-          {transform: 'translate3d(0,0,0) scale(1)'},
-        ]);
-        plane.effect.updateTiming({easing: 'cubic-bezier(.6,0,.76,1)'});
-      }
-      if (isReader) {
-        // Rewind the stagger from its current position, even on an early close.
-        arrivals.current.forEach(animation => {
-          animation.playbackRate = -2.2;
-          animation.play();
-        });
-      } else {
-        el.querySelectorAll<HTMLElement>('[data-arrive]').forEach(item => fade(item, 145));
-      }
-      plane.playbackRate = -1.5;
-      plane.play();
-      exit = plane;
+    if (target && pose && to?.width && to.height && destination?.naturalWidth && rect?.width && rect.height &&
+        rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth &&
+        el.scrollTop < 2 && !turning && !target.classList.contains(styles.zoom)) {
+      const duration = Math.round(180 + 200 * progress);
+      const end = fitPrint(rect, to, destination, isReader);
+      // Let the real thumbnail take over while the moving image is still
+      // covering it. This hides small differences in crop, tilt and resolution.
+      effects.push(destination.animate([{opacity: 0}, {opacity: getComputedStyle(destination).opacity}],
+        {delay: duration * .72, duration: duration * .12, fill: 'backwards'}));
+      effects.push(target.animate([{transform: pose}, {transform: end}],
+        {duration, easing: 'cubic-bezier(.32,0,.16,1)', fill: 'forwards'}));
+      exit = target.animate([{opacity: 1}, {opacity: 0}],
+        {delay: duration * .8, duration: duration * .2, fill: 'forwards'});
+      const items = Array.from(el.querySelectorAll<HTMLElement>('[data-arrive]'), item => {
+        const { opacity, transform } = getComputedStyle(item);
+        return {item, opacity, transform};
+      });
+      items.forEach(({item, opacity, transform}, index) => {
+        arrivals.current[index]?.cancel();
+        effects.push(item.animate([{opacity, transform}, {opacity: 0, transform: 'translateY(16px)'}],
+          {delay: isReader ? (items.length - index - 1) * duration * .08 : 0,
+           duration: duration * .45, fill: 'both', easing: 'ease-in'}));
+      });
     } else {
-      if (source) source.element.style.removeProperty('opacity');
-      exit = fade(el, 240);
+      // No single, visible destination (deep link, zoom or two prints crossing).
+      // Hold the exact current frame while the previous screen comes through.
+      if (target && pose && opacity) effects.push(target.animate([{transform: pose, opacity}, {transform: pose, opacity}],
+        {duration: 230, fill: 'both'}));
+      exit = el.animate([{opacity: getComputedStyle(el).opacity}, {opacity: 0}],
+        {duration: 230, easing: 'ease-out', fill: 'forwards'});
     }
     exit.onfinish = () => finish(level);
     return () => {
       exit.onfinish = null;
-      if (destination !== origin) destination?.style.removeProperty('opacity');
+      exit.cancel();
       effects.forEach(effect => effect.cancel());
-      if (el.isConnected) {
-        if (plane && plane.playbackRate < 0) plane.reverse();
-        arrivals.current.forEach(animation => {
-          if (animation.playbackRate < 0) animation.reverse();
-        });
-      }
     };
   }, [phase, finish, source, id, level, isReader]);
 

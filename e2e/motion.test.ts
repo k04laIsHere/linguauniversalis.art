@@ -100,11 +100,13 @@ test('Gravity can steer when the device reports no orientation', async ({page}) 
   await expect(control).toHaveAttribute('aria-pressed','true');
   const beam = page.locator('#cave [class*="_shade_"]');
   await expect.poll(() => beam.evaluate(el => {
-    for (const x of [0, 3]) {
-      dispatchEvent(Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: {x,y:0,z:9.6} }));
+    for (const x of [0, 2]) {
+      dispatchEvent(Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: {x,y:-x,z:9.6} }));
     }
-    return new DOMMatrix(getComputedStyle(el).transform).m41 + el.offsetWidth / 2;
-  })).toBeGreaterThan(760);
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return m.m41 + el.offsetWidth / 2 < innerWidth * .35 &&
+      m.m42 + el.offsetHeight / 2 < innerHeight * .25;
+  })).toBe(true);
 });
 
 test('Reversing an opening or a comparison leaves controls usable', async ({ page }) => {
