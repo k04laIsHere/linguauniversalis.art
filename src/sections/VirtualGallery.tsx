@@ -17,6 +17,8 @@ function Room({ group }: { group: typeof collections[number] }) {
   const root = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const info = member && artistInfo(member, lang);
+  const copy = exhibition[lang];
+  const selection = works.slice(0, 4);
 
   useLayoutEffect(() => {
     const room = root.current!;
@@ -40,11 +42,15 @@ function Room({ group }: { group: typeof collections[number] }) {
       schedule();
     };
     const reset = () => { goalX = goalY = 0; schedule(); };
+    // The dialog takes over the pointer. Settle the room under it now so
+    // closing doesn't trigger a second glide back to the neutral position.
+    const settle = () => { x = y = 0; reset(); };
     const stop = () => {
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       room.removeEventListener('pointermove', follow);
       room.removeEventListener('pointerleave', reset);
+      room.removeEventListener('click', settle);
       cancelAnimationFrame(frame);
       frame = 0;
     };
@@ -54,6 +60,7 @@ function Room({ group }: { group: typeof collections[number] }) {
       window.addEventListener('resize', schedule);
       room.addEventListener('pointermove', follow);
       room.addEventListener('pointerleave', reset);
+      room.addEventListener('click', settle);
       reset();
     });
     observer.observe(room);
@@ -74,17 +81,23 @@ function Room({ group }: { group: typeof collections[number] }) {
           </span>
           <span className={styles.name}>{info.name}</span>
           <small>{info.country}</small>
-          <span className={styles.bio}><Icon name="plus" size={15} />{exhibition[lang].about}</span>
+          <span className={styles.bio}>
+            <Icon name="plus" size={15} />
+            {works.length > selection.length ? `${copy.allWorks} · ${works.length}` : copy.about}
+          </span>
         </button>
       </header>}
-      {works.map(work => {
+      {selection.map(work => {
         const { title } = workInfo(work, lang);
         return (
           <button className={styles.work} data-work={work.id} key={work.id}
-            onPointerEnter={e => { if (e.pointerType !== 'touch') e.currentTarget.dataset.hover = ''; }}
+            onPointerMove={e => { if (e.pointerType !== 'touch' && !('hover' in e.currentTarget.dataset)) e.currentTarget.dataset.hover = ''; }}
             onPointerLeave={e => { delete e.currentTarget.dataset.hover; }}
             onPointerCancel={e => { delete e.currentTarget.dataset.hover; }}
-            onClick={e => openArtwork(work.id, e.currentTarget, 'artist')}>
+            onClick={e => {
+              openArtwork(work.id, e.currentTarget, 'artist');
+              delete e.currentTarget.dataset.hover;
+            }}>
             <span className={styles.art}>
               <Picture src={work.src} alt="" sizes="(max-width:760px) 43vw, (min-width:1850px) 530px, 29vw" />
             </span>

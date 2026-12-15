@@ -75,6 +75,10 @@
 }
 
 * { box-sizing: border-box; }
+@media (min-width: 761px) {
+  /* Locking the page for a dialog must not reflow the exhibition wall. */
+  html { scrollbar-gutter: stable; }
+}
 html {
   background: var(--paper);
   scroll-padding-top: var(--header-height);
@@ -180,7 +184,7 @@ html:has(dialog[open]) { overflow: hidden; }
 /* Step away from the other works. The viewer has no painted backdrop.
    Keep the actual stone or city in place under the approaching print. */
 .appRoot main > :not(#cave), #cave > :not(:first-child), [data-motion-stage] {
-  transition: opacity .34s var(--glide) .1s;
+  transition: opacity .28s var(--glide);
 }
 .appRoot > header { transition: opacity .34s var(--glide) .1s, transform .42s var(--glide); }
 .appRoot[data-viewing] > header,

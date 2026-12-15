@@ -90,13 +90,14 @@ test.describe('Handheld controls', () => {
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('html')).toHaveAttribute('data-permission','asked');
-    const start = await shade.evaluate(el => el.style.transform);
-    await page.evaluate(() => {
-      for (const gamma of [0,14]) {
-        dispatchEvent(Object.assign(new Event('deviceorientation'),{beta:30,gamma}));
+    await expect.poll(() => shade.evaluate(el => {
+      for (const gamma of [0,12]) {
+        dispatchEvent(Object.assign(new Event('deviceorientation'),{beta:30+gamma,gamma}));
       }
-    });
-    await expect.poll(() => shade.evaluate(el => el.style.transform)).not.toBe(start);
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return m.m41 + el.offsetWidth / 2 < innerWidth * .35 &&
+        m.m42 + el.offsetHeight / 2 < innerHeight * .25;
+    })).toBe(true);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed','false');
   });

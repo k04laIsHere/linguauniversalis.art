@@ -3,11 +3,11 @@ import { Picture } from './Picture';
 import { prefersReducedMotion } from '../hooks/useReducedMotion';
 
 type Print = { src: string; alt: string; sizes?: string; full?: boolean };
-type Props = Print & { preview?: string; direction: number; eager?: boolean; onPresented?: () => void };
+type Props = Print & { preview?: string; direction: number; eager?: boolean; frozen?: boolean; onPresented?: () => void };
 
 // Keep the outgoing DOM image until the requested print has decoded. A late
 // result can never replace a more recent choice, even on rapid reversals.
-export function TurningPrint({ preview, direction, eager, onPresented, ...requested }: Props) {
+export function TurningPrint({ preview, direction, eager, frozen, onPresented, ...requested }: Props) {
   const [front, setFront] = useState<Print>(() => preview && preview !== requested.src
     ? { src: preview, alt: requested.alt, full: true } : requested);
   const [back, setBack] = useState<Print>();
@@ -30,10 +30,10 @@ export function TurningPrint({ preview, direction, eager, onPresented, ...reques
     }
   }, [back, requested.src, pending, direction, front]);
   useEffect(() => {
-    if (!back) return;
+    if (!back || frozen) return;
     const timer = setTimeout(() => setBack(undefined), 610);
     return () => clearTimeout(timer);
-  }, [back]);
+  }, [back, frozen]);
 
   async function reveal(image: HTMLImageElement) {
     try { await image.decode(); } catch { if (!image.naturalWidth) return; }
@@ -44,8 +44,8 @@ export function TurningPrint({ preview, direction, eager, onPresented, ...reques
   }
 
   const images = [front];
-  if (pending) images.push(requested);
-  else if (back) images.push(back);
+  if (pending && !frozen) images.push(requested);
+  else if (back && !pending) images.push(back);
   return <>{images.map((print, i) => {
     const waiting = !!i && pending;
     const motion = waiting ? 'waiting' : pending || !back ? 'still' : i ? 'out' : 'in';

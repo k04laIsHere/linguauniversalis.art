@@ -77,8 +77,9 @@ export function useViewportFlashlight(
       const dx = (gamma - calibration.roll + 540) % 360 - 180;
       const dy = (beta - calibration.pitch + 540) % 360 - 180;
       const fit = (n: number) => Math.max(.04, Math.min(.96, n));
-      aim(width * fit(.5 + (dx * Math.cos(angle) + dy * Math.sin(angle)) / 44),
-        height * fit(.38 + (dy * Math.cos(angle) - dx * Math.sin(angle)) / 52));
+      // Invert in screen coordinates for both fused angles and gravity.
+      aim(width * fit(.5 - (dx * Math.cos(angle) + dy * Math.sin(angle)) / 44),
+        height * fit(.38 - (dy * Math.cos(angle) - dx * Math.sin(angle)) / 52));
     };
     const orient = ({ beta, gamma }: DeviceOrientationEvent) => {
       if (beta !== null && gamma !== null) steer(beta, gamma, false);

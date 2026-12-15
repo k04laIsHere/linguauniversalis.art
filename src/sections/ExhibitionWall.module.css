@@ -40,7 +40,8 @@
 }
 .label span, .label small { display: block; font-size: clamp(13px, 1vw, 17px); color: var(--stone); margin-top: 9px; }
 .label small { color: var(--ochre); }
-.choices { display: flex; gap: clamp(10px,1vw,20px); }
+.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px,1vw,20px); }
+.choices:has(button:nth-child(5)) { max-width: clamp(210px,17vw,338px); }
 .choices button { width: clamp(44px,3.4vw,68px); aspect-ratio: 1; opacity: .66; transition: opacity .25s; }
 .choices button[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: 4px; opacity: 1; }
 .choices button:hover { opacity: 1; }
